@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AR Liquid Smooth</title>
+    <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.2/dist/mindar-image-aframe.prod.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; }
+        #overlay { position: fixed; inset: 0; z-index: 999; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; }
+        #btn { padding: 15px 40px; border-radius: 40px; background: white; border: none; font-weight: 900; letter-spacing: 1px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div id="overlay"><button id="btn">START</button></div>
+
+    <a-scene mindar-image="imageTargetSrc: ./targets.mind; uiScanning: no;" 
+             color-space="sRGB" renderer="colorManagement: true, physicallyCorrectLights" 
+             vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
+        
+        <a-assets>
+            <video id="vid" src="./video.mp4" loop="true" playsinline muted crossorigin="anonymous"></video>
+        </a-assets>
+
+        <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+        <a-entity mindar-image-target="targetIndex: 0" id="target-ref"></a-entity>
+
+        <a-entity id="smooth-container" visible="false">
+            <a-video src="#vid" position="0 0 0" height="1" width="1" scale="1.05 1.05 1.05"></a-video>
+        </a-entity>
+
+    </a-scene>
+
+    <script>
+        // === LERP PHYSICS ENGINE ===
+        // Это скрипт "резиночки". Он берет координаты цели и плавно тянет к ним видео.
+        
+        const targetRef = document.getElementById('target-ref');
+        const smoothContainer = document.getElementById('smooth-container');
+        const scene = document.querySelector('a-scene');
+        
+        let isVisible = false;
+
+        // Коэффициент плавности (0.1 = очень плавно/медленно, 0.5 = быстро)
+        const SMOOTH_FACTOR = 0.15; 
+
+        // Функция линейной интерполяции
+        const lerp = (start, end, factor) => {
+            return start + (end - start) * factor;
+        };
+
+        // Каждый кадр (Loop)
+        const tick = () => {
+            if (!isVisible) return;
+
+            const targetPos = targetRef.object3D.position;
+            const targetRot = targetRef.object3D.rotation;
+            const targetScale = targetRef.object3D.scale;
+
+            const currentPos = smoothContainer.object3D.position;
+            const currentRot = smoothContainer.object3D.rotation;
+            const currentScale = smoothContainer.object3D.scale;
+
+            // Плавно двигаем позицию
+            currentPos.x = lerp(currentPos.x, targetPos.x, SMOOTH_FACTOR);
+            currentPos.y = lerp(currentPos.y, targetPos.y, SMOOTH_FACTOR);
+            currentPos.z = lerp(currentPos.z, targetPos.z, SMOOTH_FACTOR);
+
+            // Плавно вращаем
+            currentRot.x = lerp(currentRot.x, targetRot.x, SMOOTH_FACTOR);
+            currentRot.y = lerp(currentRot.y, targetRot.y, SMOOTH_FACTOR);
+            currentRot.z = lerp(currentRot.z, targetRot.z, SMOOTH_FACTOR);
+            
+            // Плавно масштабируем
+            currentScale.x = lerp(currentScale.x, targetScale.x, SMOOTH_FACTOR);
+            currentScale.y = lerp(currentScale.y, targetScale.y, SMOOTH_FACTOR);
+            currentScale.z = lerp(currentScale.z, targetScale.z, SMOOTH_FACTOR);
+
+            requestAnimationFrame(tick);
+        };
+
+        // Start Logic
+        const v = document.getElementById('vid');
+        document.getElementById('btn').onclick = () => {
+            document.getElementById('overlay').style.display = 'none';
+            scene.emit('arReady');
+            v.muted = false; 
+            v.play();
+            requestAnimationFrame(tick); // Запускаем физику
+        };
+
+        targetRef.addEventListener("targetFound", () => {
+            console.log("Found");
+            // При первом обнаружении "телепортируем" видео к цели, чтобы оно не летело издалека
+            const p = targetRef.object3D.position;
+            smoothContainer.object3D.position.set(p.x, p.y, p.z);
+            
+            smoothContainer.setAttribute('visible', true);
+            isVisible = true;
+            v.play();
+            requestAnimationFrame(tick);
+        });
+
+        targetRef.addEventListener("targetLost", () => {
+            console.log("Lost");
+            // Не скрываем сразу! Даем "доплыть" и замереть
+            // isVisible = false; // Раскомментируйте, если хотите чтобы пропадало
+            v.pause();
+        });
+
+    </script>
+</body>
+</html>
